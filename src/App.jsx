@@ -14,6 +14,8 @@ import HowItWorks from './pages/info/HowItWorks.jsx'
 import FAQ from './pages/info/FAQ.jsx'
 import Contact from './pages/info/Contact.jsx'
 import { Privacy, Terms } from './pages/info/Legal.jsx'
+import Certificate from './pages/Certificate.jsx'
+import Verify from './pages/Verify.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
@@ -60,6 +62,8 @@ export default function App() {
           <Route path="/challenges" element={<Explore />} />
           <Route path="/challenges/:id" element={<ChallengeDetails />} />
           <Route path="/passport/:slug" element={<PublicPassport />} />
+          <Route path="/verify/:id" element={<Verify />} />
+          <Route path="/certificate/:id" element={<ProtectedRoute role="student"><Certificate /></ProtectedRoute>} />
           <Route path="/about" element={<About />} />
           <Route path="/how-it-works" element={<HowItWorks />} />
           <Route path="/students" element={<ForStudents />} />

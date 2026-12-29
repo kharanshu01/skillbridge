@@ -1,11 +1,23 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../context/AuthContext.jsx'
 
-export function Field({ label, id, hint, ...props }) {
+export function Field({ label, id, hint, type, ...props }) {
+  const [show, setShow] = useState(false)
+  const isPw = type === 'password'
   return (
     <div>
       <label htmlFor={id} className="mb-1 block text-sm font-medium">{label}</label>
-      <input id={id} {...props} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
+      <div className="relative">
+        <input id={id} type={isPw && show ? 'text' : type} {...props} className={`w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 ${isPw ? 'pr-11' : ''}`} />
+        {isPw && (
+          <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-muted hover:text-ink">
+            {show ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
+        )}
+      </div>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </div>
   )

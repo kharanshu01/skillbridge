@@ -37,6 +37,26 @@ function Invitations({ uid }) {
   )
 }
 
+function Notifications({ profile, refresh }) {
+  const [on, setOn] = useState(profile.notify_email !== false)
+  const [msg, setMsg] = useState(null)
+  const change = async (e) => {
+    const v = e.target.checked
+    setOn(v); setMsg(null)
+    const { error } = await supabase.from('profiles').update({ notify_email: v }).eq('id', profile.id)
+    if (error) { setOn(!v); setMsg({ kind: 'error', text: error.message }); return }
+    await refresh(); setMsg({ kind: 'ok', text: v ? 'Email notifications are on.' : 'Email notifications are off.' })
+  }
+  return (
+    <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+      <h2 className="font-bold">Email notifications</h2>
+      <label className="flex cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={on} onChange={change} />
+        <span>Email me about applications, submissions, reviews and report updates.</span></label>
+      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+    </section>
+  )
+}
+
 export default function Settings() {
   const { profile, user, refreshProfile, signOut } = useAuth()
   const [name, setName] = useState(profile.full_name || '')
@@ -69,6 +89,7 @@ export default function Settings() {
         {m1 && <Notice kind={m1.kind}>{m1.text}</Notice>}
         <button className="btn-primary !py-2">Save</button>
       </form>
+      <Notifications profile={profile} refresh={refreshProfile} />
       <form onSubmit={savePw} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="font-bold">Change password</h2>
         <Field label="New password" id="pw" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} hint="At least 8 characters." />

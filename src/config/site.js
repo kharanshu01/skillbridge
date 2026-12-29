@@ -6,7 +6,7 @@ export const SITE = {
   email: 'kharanshusekhardas01@gmail.com',
   owner: { name: 'Kharanshu Sekhar Das', title: 'Chairman and Founder', org: 'Kharanshu Group of Industries' },
   // Add your real profile links here. Empty ones are not shown on the site.
-  social: { linkedin: 'https://www.linkedin.com/in/kharanshu-sekhar-das-738035316', instagram: '', x: '', youtube: '' },
+  social: { linkedin: '', instagram: '', x: '', youtube: '' },
   lastUpdated: '28 December 2026',
 }
 

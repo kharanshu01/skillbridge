@@ -63,21 +63,44 @@ export function AdminAnalytics() {
 export function AdminUsers() {
   const [rows, setRows] = useState(null)
   const [q, setQ] = useState('')
-  const [err, setErr] = useState('')
-  useEffect(() => { supabase.from('profiles').select('id,full_name,email,role,college_name,created_at').order('created_at', { ascending: false }).limit(500).then(({ data, error }) => { if (error) setErr(error.message); setRows(data || []) }) }, [])
-  const list = (rows || []).filter((r) => !q.trim() || `${r.full_name} ${r.email} ${r.role}`.toLowerCase().includes(q.trim().toLowerCase()))
+  const [role, setRole] = useState('all')
+  const [msg, setMsg] = useState(null)
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('profiles').select('id,full_name,email,role,college_name,created_at,is_suspended').order('created_at', { ascending: false }).limit(500)
+    if (error) setMsg({ kind: 'error', text: error.message })
+    setRows(data || [])
+  }, [])
+  useEffect(() => { load() }, [load])
+
+  const toggle = async (u) => {
+    const next = !u.is_suspended
+    if (!window.confirm(next ? `Suspend ${u.email}? They will lose access to the platform, and their public passport or organization listing will be hidden.` : `Reactivate ${u.email}?`)) return
+    setMsg(null)
+    const { error } = await supabase.rpc('admin_set_user_suspended', { p_user: u.id, p_suspended: next })
+    if (error) return setMsg({ kind: 'error', text: error.message })
+    setMsg({ kind: 'ok', text: next ? 'User suspended.' : 'User reactivated. If this is an organization or institution, verify it again under Verification.' })
+    load()
+  }
+  const list = (rows || []).filter((r) => (role === 'all' || r.role === role) && (!q.trim() || `${r.full_name} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase())))
   return (
     <div className="space-y-4">
       <Seo title="User Management | SkillBridge" />
       <h1 className="text-2xl font-extrabold tracking-tight">User management</h1>
-      {err && <Notice>{err}</Notice>}
-      <Field label="Search users" id="q" placeholder="Name, email or role" value={q} onChange={(e) => setQ(e.target.value)} />
-      <p className="text-xs text-muted">Showing the latest 500 accounts. Roles are fixed at registration and cannot be edited from the website. Organizations and institutions are managed under Verification.</p>
+      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
+        <Field label="Search users" id="q" placeholder="Name or email" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div><label htmlFor="rf" className="mb-1 block text-sm font-medium">Role</label>
+          <select id="rf" value={role} onChange={(e) => setRole(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">{['all', 'student', 'organization', 'institution'].map((r) => <option key={r}>{r}</option>)}</select></div>
+      </div>
+      <p className="text-xs text-muted">Latest 500 accounts. Roles are fixed at registration. Suspended users cannot use the platform, and administrators cannot be suspended.</p>
       {rows === null ? <p className="text-muted">Loading…</p> : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full min-w-[600px] text-left text-sm">
-            <thead className="bg-canvas text-xs uppercase text-muted"><tr><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th><th className="p-3">College</th><th className="p-3">Joined</th></tr></thead>
-            <tbody className="divide-y divide-slate-100">{list.map((r) => <tr key={r.id}><td className="p-3 font-medium">{r.full_name || '-'}</td><td className="p-3">{r.email}</td><td className="p-3 capitalize">{r.role}</td><td className="p-3">{r.college_name || '-'}</td><td className="p-3">{formatDate(r.created_at)}</td></tr>)}</tbody>
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead className="bg-canvas text-xs uppercase text-muted"><tr><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th><th className="p-3">Joined</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">{list.map((r) => (
+              <tr key={r.id}><td className="p-3 font-medium">{r.full_name || '-'}</td><td className="p-3">{r.email}</td><td className="p-3 capitalize">{r.role}</td><td className="p-3">{formatDate(r.created_at)}</td>
+                <td className="p-3">{r.is_suspended ? <StatusBadge status="suspended" /> : <StatusBadge status="accepted" />}</td>
+                <td className="p-3"><button className={`btn-outline !py-1 ${r.is_suspended ? '' : 'text-rose-700'}`} onClick={() => toggle(r)}>{r.is_suspended ? 'Reactivate' : 'Suspend'}</button></td></tr>))}</tbody>
           </table>
         </div>
       )}
@@ -168,42 +191,66 @@ export function AdminModeration() {
   )
 }
 
+const REPORT_FILTERS = ['open', 'reviewing', 'resolved', 'dismissed', 'all']
+
 export function AdminReports() {
   const [rows, setRows] = useState(null)
+  const [targets, setTargets] = useState({})
+  const [filter, setFilter] = useState('open')
   const [msg, setMsg] = useState(null)
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('reports').select('id,target_type,target_id,reason,details,status,admin_note,created_at,profiles(full_name,email)').order('created_at', { ascending: false }).limit(300)
     if (error) setMsg({ kind: 'error', text: error.message })
-    setRows(data || [])
+    const ids = [...new Set((data || []).filter((r) => r.target_type === 'challenge' && r.target_id).map((r) => r.target_id))]
+    const map = {}
+    if (ids.length) {
+      const c = await supabase.from('challenges').select('id,title,status,organizations(name,owner_id)').in('id', ids)
+      ;(c.data || []).forEach((x) => { map[x.id] = x })
+    }
+    setRows(data || []); setTargets(map)
   }, [])
   useEffect(() => { load() }, [load])
-  const save = async (id, status, note) => {
-    setMsg(null)
-    const { error } = await supabase.from('reports').update({ status, admin_note: note || null }).eq('id', id)
-    if (error) setMsg({ kind: 'error', text: error.message }); else { setMsg({ kind: 'ok', text: 'Report updated.' }); load() }
-  }
+
+  const done = (error, ok) => { if (error) setMsg({ kind: 'error', text: error.message }); else { setMsg({ kind: 'ok', text: ok }); load() } }
+  const save = async (id, status, note) => { setMsg(null); const { error } = await supabase.from('reports').update({ status, admin_note: note || null }).eq('id', id); done(error, status === 'resolved' || status === 'dismissed' ? 'Report updated. The reporter was emailed.' : 'Report updated.') }
+  const removeChallenge = async (cid) => { if (!window.confirm('Remove this challenge from the platform?')) return; const { error } = await supabase.from('challenges').update({ status: 'removed' }).eq('id', cid); done(error, 'Challenge removed.') }
+  const suspendOwner = async (uid) => { if (!window.confirm('Suspend the owner of this challenge? They will lose access to the platform.')) return; const { error } = await supabase.rpc('admin_set_user_suspended', { p_user: uid, p_suspended: true }); done(error, 'Owner suspended.') }
+
+  const count = (f) => (rows ? (f === 'all' ? rows.length : rows.filter((r) => r.status === f).length) : 0)
+  const shown = (rows || []).filter((r) => filter === 'all' || r.status === filter)
   return (
     <div className="space-y-4">
       <Seo title="Reports and Complaints | SkillBridge" />
       <h1 className="text-2xl font-extrabold tracking-tight">Reports and complaints</h1>
+      <div className="flex flex-wrap gap-2" role="tablist">
+        {REPORT_FILTERS.map((f) => <button key={f} role="tab" aria-selected={filter === f} onClick={() => setFilter(f)} className={`rounded-full border px-3.5 py-1.5 text-sm font-medium capitalize ${filter === f ? 'border-primary bg-primary text-white' : 'border-slate-300 bg-white'}`}>{f} ({count(f)})</button>)}
+      </div>
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-      {rows === null ? <p className="text-muted">Loading…</p> : rows.length === 0 ? <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-muted">No reports.</p> : (
-        <ul className="space-y-3">{rows.map((r) => <ReportItem key={r.id} r={r} onSave={save} />)}</ul>
+      {rows === null ? <p className="text-muted">Loading…</p> : shown.length === 0 ? <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-muted">No reports in this view.</p> : (
+        <ul className="space-y-3">{shown.map((r) => <ReportItem key={r.id} r={r} target={targets[r.target_id]} onSave={save} onRemove={removeChallenge} onSuspend={suspendOwner} />)}</ul>
       )}
     </div>
   )
 }
 
-function ReportItem({ r, onSave }) {
+function ReportItem({ r, target, onSave, onRemove, onSuspend }) {
   const [status, setStatus] = useState(r.status)
   const [note, setNote] = useState(r.admin_note || '')
+  const ownerId = target?.organizations?.owner_id
   return (
     <li className="rounded-2xl border border-slate-200 bg-white p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2"><b>{r.reason}</b><StatusBadge status={r.status === 'open' ? 'pending' : r.status === 'resolved' ? 'accepted' : r.status === 'dismissed' ? 'closed' : 'draft'} /><span className="text-xs text-muted">{r.status} · {formatDate(r.created_at)}</span></div>
-      <p className="text-muted">By {r.profiles?.full_name} {r.profiles?.email && `(${r.profiles.email})`} · {r.target_type}{r.target_type === 'challenge' && r.target_id && <> · <Link to={`/challenges/${r.target_id}`} className="font-medium text-primary underline">view challenge</Link></>}</p>
+      <p className="text-muted">By {r.profiles?.full_name} {r.profiles?.email && `(${r.profiles.email})`} · {r.target_type}</p>
+      {target && <p className="mt-1">Challenge: <Link to={`/challenges/${target.id}`} className="font-semibold text-primary underline">{target.title}</Link> by {target.organizations?.name} <StatusBadge status={target.status} /></p>}
       {r.details && <p className="mt-2 whitespace-pre-line rounded-xl bg-canvas p-3">{r.details}</p>}
+      {target && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {target.status !== 'removed' && <button className="btn-outline !py-1.5 text-rose-700" onClick={() => onRemove(target.id)}>Remove challenge</button>}
+          {ownerId && <button className="btn-outline !py-1.5 text-rose-700" onClick={() => onSuspend(ownerId)}>Suspend owner</button>}
+        </div>
+      )}
       <div className="mt-3 grid gap-2 sm:grid-cols-[160px_1fr_auto]">
-        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-2">{['open', 'reviewing', 'resolved', 'dismissed'].map((s) => <option key={s}>{s}</option>)}</select>
+        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-2">{['open', 'reviewing', 'resolved', 'dismissed'].map((x) => <option key={x}>{x}</option>)}</select>
         <input aria-label="Admin note" placeholder="Internal note" value={note} onChange={(e) => setNote(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" />
         <button className="btn-primary !py-2" onClick={() => onSave(r.id, status, note.trim())}>Save</button>
       </div>

@@ -37,3 +37,11 @@ body { @apply bg-canvas text-ink font-sans antialiased; overflow-x: hidden; }
 .card-lift { transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
 .card-lift:hover { transform: translateY(-3px); box-shadow: 0 14px 30px -12px rgba(15, 23, 42, .18); }
 @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; } .float { animation: none; } }
+
+/* ---------- certificate printing ---------- */
+@page { size: A4 landscape; margin: 8mm; }
+@media print {
+  header, footer, .no-print { display: none !important; }
+  body { background: #fff !important; }
+  .cert { box-shadow: none !important; border-radius: 0 !important; }
+}

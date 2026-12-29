@@ -20,7 +20,7 @@ export default function Achievements() {
 
   if (!d) return <p className="text-muted">Loading…</p>
   const verified = d.subs.filter((s) => s.status === 'verified')
-  const history = verified.flatMap((s) => s.reviews.filter((r) => r.verification_status === 'verified').map((r) => ({ title: s.challenges?.title, score: r.score, at: r.reviewed_at }))).sort((a, b) => new Date(b.at) - new Date(a.at))
+  const history = verified.flatMap((s) => s.reviews.filter((r) => r.verification_status === 'verified').map((r) => ({ id: s.id, title: s.challenges?.title, score: r.score, at: r.reviewed_at }))).sort((a, b) => new Date(b.at) - new Date(a.at))
   const best = Math.max(0, ...history.map((h) => h.score))
   const badges = [
     ['Accepted to a project', d.accepted >= 1, 'Get accepted to your first challenge.'],
@@ -44,7 +44,7 @@ export default function Achievements() {
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="font-bold">Achievement history</h2>
         {history.length === 0 ? <p className="mt-2 text-sm text-muted">No verified work yet. <Link to="/student/projects" className="font-semibold text-primary underline">Open your projects</Link>.</p> : (
-          <ul className="mt-3 divide-y divide-slate-100">{history.map((h, i) => <li key={i} className="flex justify-between gap-3 py-2 text-sm"><span>{h.title}</span><span className="text-muted">{h.score}/100 · {formatDate(h.at)}</span></li>)}</ul>
+          <ul className="mt-3 divide-y divide-slate-100">{history.map((h, i) => <li key={i} className="flex justify-between gap-3 py-2 text-sm"><span>{h.title}</span><span className="flex items-center gap-3 text-muted">{h.score}/100 · {formatDate(h.at)}<Link to={`/certificate/${h.id}`} className="font-semibold text-primary underline">Certificate</Link></span></li>)}</ul>
         )}
       </section>
     </div>

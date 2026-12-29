@@ -133,6 +133,7 @@ export default function Workspace() {
 
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
         <div className="flex items-center gap-2"><h2 className="font-bold">Your submission</h2>{s && <StatusBadge status={s.status === 'revision_requested' ? 'pending' : s.status} />}{s && <span className="text-xs text-muted">{s.status.replace('_', ' ')}</span>}</div>
+        {s?.status === 'verified' && <Link to={`/certificate/${s.id}`} className="btn-primary">Download certificate</Link>}
         {s?.status === 'revision_requested' && <Notice kind="ok">The reviewer asked for changes. Read the feedback below, update your work and resubmit.</Notice>}
         {editable ? (
           <SubmissionForm key={s?.id || 'new'} challengeId={challengeId} submission={s} uid={user.id} onSaved={load} />
